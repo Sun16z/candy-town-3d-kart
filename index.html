@@ -284,9 +284,47 @@
 
   .touch-cluster-left {
     position: absolute;
-    bottom: max(18px, env(safe-area-inset-bottom));
+    bottom: max(16px, env(safe-area-inset-bottom));
     left: max(18px, env(safe-area-inset-left));
-    display: flex; gap: 12px; pointer-events: auto;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: auto;
+  }
+  .joy-base {
+    position: relative;
+    width: 126px; height: 126px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 45%, rgba(255,255,255,0.58), rgba(242,216,238,0.42));
+    border: 3.5px solid var(--plum);
+    box-shadow: 0 5px 0 rgba(59, 21, 54, 0.36), inset 0 0 0 3px rgba(255,255,255,0.55);
+    touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .joy-ring {
+    position: absolute; inset: 18px;
+    border-radius: 50%;
+    border: 2px dashed rgba(59, 21, 54, 0.32);
+    pointer-events: none;
+  }
+  .joy-arrow {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    font-size: 14px; font-weight: 900; color: rgba(59, 21, 54, 0.45);
+    pointer-events: none;
+  }
+  .joy-arrow.left { left: 10px; }
+  .joy-arrow.right { right: 10px; }
+  .joy-knob {
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff7eb3, #d91c4e);
+    border: 3.5px solid var(--plum);
+    box-shadow: 0 4px 0 rgba(59, 21, 54, 0.45), inset 0 3px 6px rgba(255,255,255,0.55);
+    pointer-events: none;
+    will-change: transform;
+    transition: transform 0.1s ease-out;
+  }
+  .joy-base.dragging .joy-knob {
+    transition: none;
+    background: radial-gradient(circle at 35% 30%, #ff99c8, #e62e6b);
   }
   .touch-cluster-right {
     position: absolute;
@@ -414,6 +452,8 @@
     #onlinePanel { padding: 6px 10px; gap: 6px; }
     #qrImg { width: 48px; height: 48px; }
     .room-code-num { font-size: 16px; }
+    .joy-base { width: 110px; height: 110px; }
+    .joy-knob { width: 48px; height: 48px; }
     .t-btn { width: 58px; height: 58px; font-size: 22px; }
     .t-btn-boost { width: 64px; height: 64px; }
     .t-btn-item { width: 52px; height: 52px; }
@@ -481,7 +521,7 @@
 
     <div class="hint-bar">
       🎮 <b>電腦</b>：1P用 <b>W A S D</b>（<b>Shift</b>道具、<b>Space</b>星星加速）；2P用 <b>方向鍵</b>（<b>Enter</b>道具、<b>/</b>加速）。<br>
-      📱 <b>手機橫向</b>：自動前進，左手按 <b>◀ ▶</b> 轉彎、右手按 <b>⭐</b> 加速 / <b>🎁</b> 道具，撞牆會自動彈回不卡住！
+      📱 <b>手機橫向</b>：自動前進，左手滑動 <b>🕹️圓形搖桿</b> 順暢轉彎、右手按 <b>⭐</b> 加速 / <b>🎁</b> 道具，撞牆會自動彈回不卡住！
     </div>
   </div>
 </div>
@@ -543,8 +583,12 @@
 <!-- ===== Touch Controls ===== -->
 <div id="touchControls">
   <div class="touch-cluster-left">
-    <button class="t-btn" id="tLeft">◀</button>
-    <button class="t-btn" id="tRight">▶</button>
+    <div class="joy-base" id="joyBase">
+      <div class="joy-ring"></div>
+      <span class="joy-arrow left">◀</span>
+      <span class="joy-arrow right">▶</span>
+      <div class="joy-knob" id="joyKnob"></div>
+    </div>
   </div>
   <div class="touch-cluster-right">
     <button class="t-btn t-btn-item" id="tItem">🎁</button>
@@ -2570,7 +2614,7 @@
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-  const touchState = { left: false, right: false, boost: false, item: false };
+  const touchState = { steer: 0, slow: false, boost: false, item: false };
   function bindTouchBtn(id, field) {
     const el = document.getElementById(id);
     const setVal = (v, e) => {
@@ -2584,10 +2628,67 @@
     el.addEventListener('pointercancel', e => setVal(false, e));
     el.addEventListener('pointerleave', e => setVal(false, e));
   }
-  bindTouchBtn('tLeft', 'left');
-  bindTouchBtn('tRight', 'right');
   bindTouchBtn('tBoost', 'boost');
   bindTouchBtn('tItem', 'item');
+
+  // Smooth Analog Circular Virtual Joystick (multi-touch pointer capture)
+  (function initVirtualJoystick() {
+    const base = document.getElementById('joyBase');
+    const knob = document.getElementById('joyKnob');
+    if (!base || !knob) return;
+    let activeId = null;
+
+    function updateFromClient(cx, cy) {
+      const rect = base.getBoundingClientRect();
+      const centerX = rect.left + rect.width * 0.5;
+      const centerY = rect.top + rect.height * 0.5;
+      const maxR = rect.width * 0.36;
+      let dx = cx - centerX;
+      let dy = cy - centerY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR && dist > 0.001) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      knob.style.transform = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0)';
+      const nx = Math.max(-1, Math.min(1, dx / maxR));
+      const ny = Math.max(-1, Math.min(1, dy / maxR));
+      const absX = Math.abs(nx);
+      if (absX < 0.08) {
+        touchState.steer = 0;
+      } else {
+        const scaled = (absX - 0.08) / 0.92;
+        // Progressive curve: gentle micro-adjustments near center, full turn at rim
+        touchState.steer = -Math.sign(nx) * (0.45 * scaled + 0.55 * scaled * scaled);
+      }
+      touchState.slow = (ny > 0.65);
+    }
+
+    function resetJoy() {
+      activeId = null;
+      base.classList.remove('dragging');
+      knob.style.transform = 'translate3d(0,0,0)';
+      touchState.steer = 0;
+      touchState.slow = false;
+    }
+
+    base.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      ensureAudio();
+      activeId = e.pointerId;
+      base.classList.add('dragging');
+      if (base.setPointerCapture) { try { base.setPointerCapture(e.pointerId); } catch (err) {} }
+      updateFromClient(e.clientX, e.clientY);
+    });
+    base.addEventListener('pointermove', e => {
+      if (e.pointerId !== activeId) return;
+      e.preventDefault();
+      updateFromClient(e.clientX, e.clientY);
+    });
+    base.addEventListener('pointerup', e => { if (e.pointerId === activeId) resetJoy(); });
+    base.addEventListener('pointercancel', e => { if (e.pointerId === activeId) resetJoy(); });
+    base.addEventListener('lostpointercapture', e => { if (e.pointerId === activeId) resetJoy(); });
+  })();
 
   function useItem(racer) {
     if (!racer.item) return;
@@ -2647,12 +2748,13 @@
     if (racer.isHuman && !racer.finished) {
       if (racer.playerNum === 1) {
         const allowArrows = (gameMode === '1p' || gameMode === 'online');
-        const left = keys['KeyA'] || (allowArrows && keys['ArrowLeft']) || touchState.left;
-        const right = keys['KeyD'] || (allowArrows && keys['ArrowRight']) || touchState.right;
+        const left = keys['KeyA'] || (allowArrows && keys['ArrowLeft']);
+        const right = keys['KeyD'] || (allowArrows && keys['ArrowRight']);
         const fwd = keys['KeyW'] || (allowArrows && keys['ArrowUp']);
         const rev = keys['KeyS'] || (allowArrows && keys['ArrowDown']);
-        steer = (left ? 1 : 0) - (right ? 1 : 0);
-        throttle = isTouchDevice ? 1 : (fwd ? 1 : (rev ? -0.45 : 0));
+        const keySteer = (left ? 1 : 0) - (right ? 1 : 0);
+        steer = keySteer !== 0 ? keySteer : touchState.steer;
+        throttle = isTouchDevice ? (touchState.slow ? 0.35 : 1) : (fwd ? 1 : (rev ? -0.45 : 0));
         wantBoost = keys['Space'] || touchState.boost;
         wantItem = keys['ShiftLeft'] || keys['KeyE'] || touchState.item;
         if (touchState.item) touchState.item = false;
