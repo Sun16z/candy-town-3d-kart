@@ -2,7 +2,9 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>三麗鷗×心動小鎮 3D糖果大賽車</title>
 <style>
   :root {
@@ -14,7 +16,7 @@
     --sky: #2c8cff;
     --cream: #fffbf5;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: none; }
   html, body {
     position: fixed; inset: 0;
     width: 100%; height: 100%; overflow: hidden;
@@ -423,7 +425,7 @@
     width: 96px; padding: 6px 8px; border-radius: 10px;
     border: 2.5px solid var(--plum); font-size: 15px; font-weight: 900;
     text-align: center; letter-spacing: 2px; color: var(--plum); background: #fff;
-    user-select: text; -webkit-user-select: text;
+    user-select: text; -webkit-user-select: text; touch-action: auto;
   }
   .room-code-badge {
     display: none; align-items: center; gap: 8px;
@@ -479,7 +481,7 @@
     <div class="menu-header">
       <div>
         <div class="game-title">🍬 三麗鷗×心動小鎮 3D糖果大賽車</div>
-        <div class="game-sub">深濃糖果美術 · 和弦配樂&amp;豐富音效 · 真實碰撞&amp;雙人對戰</div>
+        <div class="game-sub">深濃糖果美術 · 和弦配樂&amp;豐富音效 · 圓形搖桿&amp;雙機連線 (v10)</div>
       </div>
       <div class="option-row">
         <div class="seg-group" id="modeGroup">
@@ -2679,6 +2681,8 @@
       touchState.slow = false;
     }
 
+    base.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+    base.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
     base.addEventListener('pointerdown', e => {
       e.preventDefault();
       ensureAudio();
@@ -3327,18 +3331,44 @@
   /* =========================================================
      15. RESIZE, ANTI-ZOOM GUARD & MAIN LOOP
      ========================================================= */
-  // Block iOS Safari accidental double-tap zoom & pinch-zoom when tapping right-side buttons
+  // Ironclad iOS Safari & Mobile Web anti-zoom guard (blocks double-tap zoom & 2-finger pinch zoom)
+  const gameCanvasEl = document.getElementById('gameCanvas');
+  ['touchstart', 'touchmove', 'touchend'].forEach(ev => {
+    gameCanvasEl.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  });
+  let lastTouchStartAt = 0;
   let lastTouchEndAt = 0;
+  document.addEventListener('touchstart', e => {
+    if (e.target && e.target.tagName === 'INPUT') return;
+    // Block 2-finger pinch-zoom (e.g. left thumb on joystick + right thumb tapping screen)
+    if (e.touches && e.touches.length > 1) {
+      e.preventDefault();
+      return;
+    }
+    const now = Date.now();
+    if (now - lastTouchStartAt <= 360) {
+      // Only let menu/HUD clickable buttons keep single-tap; block double-tap zoom everywhere else
+      if (!e.target || !e.target.closest('button, .char-card')) {
+        e.preventDefault();
+      }
+    }
+    lastTouchStartAt = now;
+  }, { passive: false });
+  document.addEventListener('touchmove', e => {
+    if (e.target && e.target.closest('#menuOverlay')) return;
+    e.preventDefault();
+  }, { passive: false });
   document.addEventListener('touchend', e => {
     if (e.target && e.target.tagName === 'INPUT') return;
     const now = Date.now();
-    if (now - lastTouchEndAt <= 350) {
+    if (now - lastTouchEndAt <= 380) {
       e.preventDefault();
     }
     lastTouchEndAt = now;
   }, { passive: false });
-  document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
-  document.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => {
+    document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  });
   document.addEventListener('dblclick', e => {
     if (e.target && e.target.tagName === 'INPUT') return;
     e.preventDefault();
