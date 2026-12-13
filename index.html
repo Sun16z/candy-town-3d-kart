@@ -361,6 +361,10 @@
     background: linear-gradient(180deg, #5eead4, #0ea5e9);
     width: 60px; height: 60px; font-size: 24px;
   }
+  .t-btn-look {
+    background: linear-gradient(180deg, #f3e8ff, #d8b4fe);
+    width: 54px; height: 54px; font-size: 22px;
+  }
 
   body.touch-on .hud-bottom-left { bottom: auto; top: max(84px, calc(env(safe-area-inset-top) + 72px)); }
   body.touch-on #minimapWrap { bottom: auto; top: max(68px, calc(env(safe-area-inset-top) + 56px)); width: 92px; height: 92px; }
@@ -465,6 +469,7 @@
     .t-btn { width: 58px; height: 58px; font-size: 22px; }
     .t-btn-boost { width: 64px; height: 64px; }
     .t-btn-item { width: 52px; height: 52px; }
+    .t-btn-look { width: 46px; height: 46px; font-size: 19px; }
   }
   @media (max-width: 600px) and (orientation: portrait) {
     .char-grid { grid-template-columns: repeat(3, 1fr); }
@@ -481,7 +486,7 @@
     <div class="menu-header">
       <div>
         <div class="game-title">🍬 三麗鷗×心動小鎮 3D糖果大賽車</div>
-        <div class="game-sub">深濃糖果美術 · 和弦配樂&amp;豐富音效 · 圓形搖桿&amp;雙機連線 (v10)</div>
+        <div class="game-sub">深濃糖果美術 · 和弦配樂&amp;豐富音效 · 圓形搖桿&amp;後視鏡 (v11)</div>
       </div>
       <div class="option-row">
         <div class="seg-group" id="modeGroup">
@@ -528,8 +533,8 @@
     </div>
 
     <div class="hint-bar">
-      🎮 <b>電腦</b>：1P用 <b>W A S D</b>（<b>Shift</b>道具、<b>Space</b>星星加速）；2P用 <b>方向鍵</b>（<b>Enter</b>道具、<b>/</b>加速）。<br>
-      📱 <b>手機橫向</b>：自動前進，左手滑動 <b>🕹️圓形搖桿</b> 順暢轉彎、右手按 <b>⭐</b> 加速 / <b>🎁</b> 道具，撞牆會自動彈回不卡住！
+      🎮 <b>電腦</b>：1P用 <b>W A S D</b>（<b>Shift</b>道具、<b>Space</b>加速、按住<b>C</b>看後面）；2P用 <b>方向鍵</b>（<b>Enter</b>道具、<b>/</b>加速、按住<b>M</b>看後面）。<br>
+      📱 <b>手機橫向</b>：自動前進，左手滑動 <b>🕹️圓形搖桿</b> 轉彎、右手按 <b>⭐</b> 加速 / <b>🎁</b> 道具 / 按住 <b>👀</b> 看後面！
     </div>
   </div>
 </div>
@@ -560,6 +565,7 @@
   </div>
 
   <div class="hud-top-right">
+    <button class="bb-circle-btn" id="btnLookHud" title="按住看後面">👀</button>
     <button class="bb-circle-btn" id="btnSpeedHud" title="切換速度">🐢</button>
     <button class="bb-circle-btn" id="btnSoundHud" title="音效開關">🔊</button>
     <button class="bb-circle-btn" id="btnFullHud" title="全螢幕">⛶</button>
@@ -599,6 +605,7 @@
     </div>
   </div>
   <div class="touch-cluster-right">
+    <button class="t-btn t-btn-look" id="tLook" title="按住看後面">👀</button>
     <button class="t-btn t-btn-item" id="tItem">🎁</button>
     <button class="t-btn t-btn-boost" id="tBoost">⭐</button>
   </div>
@@ -2622,7 +2629,7 @@
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-  const touchState = { steer: 0, slow: false, boost: false, item: false };
+  const touchState = { steer: 0, slow: false, boost: false, item: false, lookBack: false };
   function bindTouchBtn(id, field) {
     const el = document.getElementById(id);
     const setVal = (v, e) => {
@@ -2639,6 +2646,8 @@
   }
   bindTouchBtn('tBoost', 'boost');
   bindTouchBtn('tItem', 'item');
+  bindTouchBtn('tLook', 'lookBack');
+  bindTouchBtn('btnLookHud', 'lookBack');
 
   // Smooth Analog Circular Virtual Joystick (multi-touch pointer capture)
   (function initVirtualJoystick() {
@@ -2990,26 +2999,43 @@
   /* =========================================================
      12. CAMERA & PLANAR MIRROR RENDERING
      ========================================================= */
-  function updateCamera(cam, racer, lerpAmt, shakeAmt) {
+  function updateCamera(cam, racer, lerpAmt, shakeAmt, lookBack) {
     if (!racer) return;
     const isBoosting = racer.boostTimer > 0;
     const backDist = isBoosting ? 6.1 : 5.45;
-    const desiredPos = new THREE.Vector3(
-      racer.pos.x - Math.sin(racer.yaw) * backDist,
-      2.65,
-      racer.pos.z - Math.cos(racer.yaw) * backDist
-    );
-    const desiredTarget = new THREE.Vector3(
-      racer.pos.x + Math.sin(racer.yaw) * 11.5,
-      1.65,
-      racer.pos.z + Math.cos(racer.yaw) * 11.5
-    );
-    cam.position.lerp(desiredPos, lerpAmt);
+    const rear = !!lookBack;
+    const desiredPos = rear
+      ? new THREE.Vector3(
+          racer.pos.x + Math.sin(racer.yaw) * 6.0,
+          2.75,
+          racer.pos.z + Math.cos(racer.yaw) * 6.0
+        )
+      : new THREE.Vector3(
+          racer.pos.x - Math.sin(racer.yaw) * backDist,
+          2.65,
+          racer.pos.z - Math.cos(racer.yaw) * backDist
+        );
+    const desiredTarget = rear
+      ? new THREE.Vector3(
+          racer.pos.x - Math.sin(racer.yaw) * 12.0,
+          1.65,
+          racer.pos.z - Math.cos(racer.yaw) * 12.0
+        )
+      : new THREE.Vector3(
+          racer.pos.x + Math.sin(racer.yaw) * 11.5,
+          1.65,
+          racer.pos.z + Math.cos(racer.yaw) * 11.5
+        );
+    // Instant crisp snap when toggling forward <-> rear view (Mario Kart style)
+    const switched = (rear !== !!cam.userData.wasLookBack);
+    cam.userData.wasLookBack = rear;
+    const effLerp = switched ? 1.0 : (rear ? Math.max(lerpAmt, 0.28) : lerpAmt);
+    cam.position.lerp(desiredPos, effLerp);
     if (shakeAmt && shakeAmt > 0.01) {
       cam.position.x += (Math.random() - 0.5) * shakeAmt * 0.75;
       cam.position.y += (Math.random() - 0.5) * shakeAmt * 0.45;
     }
-    cam.userData.lookTarget.lerp(desiredTarget, lerpAmt);
+    cam.userData.lookTarget.lerp(desiredTarget, effLerp);
     cam.lookAt(cam.userData.lookTarget);
 
     const targetFov = isBoosting ? 70 : 62;
@@ -3489,10 +3515,12 @@
     if (window.innerWidth !== lastViewportW || window.innerHeight !== lastViewportH) {
       onResize();
     }
-    updateCamera(cam1, getLocalRacer(), 0.14, cam1Shake);
+    const p1LookBack = !!(touchState.lookBack || keys['KeyC'] || keys['KeyB'] || keys['KeyX']);
+    const p2LookBack = !!(keys['KeyM'] || keys['Backslash']);
+    updateCamera(cam1, getLocalRacer(), 0.14, cam1Shake, p1LookBack);
     const w = lastViewportW || window.innerWidth, h = lastViewportH || window.innerHeight;
     if (gameMode === '2p' && racers[1]) {
-      updateCamera(cam2, racers[1], 0.14, cam2Shake);
+      updateCamera(cam2, racers[1], 0.14, cam2Shake, p2LookBack);
       const half = Math.floor(w * 0.5);
       renderViewWithMirror(cam1, 0, 0, half, h);
       renderViewWithMirror(cam2, half, 0, w - half, h);
